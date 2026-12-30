@@ -33,8 +33,8 @@ integration with a standalone Home Assistant add-on (FastAPI + SQLite + React be
 Read it and `docs/superpowers/2026-12-29-family-app-handover.md` before any work on the new app;
 where they conflict with older docs, the design wins. The current milestone is 0, a proof of
 concept: its tasks are in `docs/superpowers/plans/2026-12-29-family-app-milestone-0.md`, and live
-proofs are recorded in `docs/superpowers/2026-12-29-milestone-0-results.md` (a blank result means
-not proven yet). There is no database yet. Constraints that affect any session here:
+proofs are recorded in `docs/superpowers/2026-12-29-milestone-0-results.md` (a blank or
+"Blocked" result means not proven yet; Blocked rows say what they're waiting for). There is no database yet. Constraints that affect any session here:
 
 - `custom_components/` stays unchanged until cutover.
 - Work goes one milestone at a time. Each milestone's plan needs Phillip's approval before any
@@ -80,7 +80,13 @@ Packaging changes also need the image check in Task 3, Step 3 of the milestone 0
 - **Any failed request means "reconnecting"**, including a 401, a hang or HTML with status 200:
   keep the last screen and retry, never show a sign-in form. `useWhoami.ts` is the pattern.
 - **The version lives in two files**, `app/config.yaml` and `family_app/__init__.py` (a test
-  compares them). HA offers an update only when it changes.
+  compares them). HA offers an update only when it changes. `pyproject.toml` has a copy no test
+  checks; if you bump it, run `uv lock` too, because the image build uses `--locked`.
+- **Everything outside `/assets/` is sent `no-store`**, so devices load the new page after an
+  update. Register API routes before the static mount at `/`, which would otherwise hide them.
+- **`config.yaml` is locked down by a test**: `ingress: true`, `panel_admin: false`, and no
+  `ports`, `host_network`, `homeassistant_api` or `hassio_api`. Changing any of these is a design
+  decision, not a quick fix.
 - **The HTTP client is `httpx2`**, the successor to `httpx`. Where the milestone 0 plan says
   `httpx`, use `httpx2`.
 
