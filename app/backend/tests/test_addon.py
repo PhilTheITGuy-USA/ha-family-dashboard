@@ -29,3 +29,10 @@ def test_development_stand_in_is_not_copied_into_the_image():
     copies = re.findall(r"^COPY (.+)$", dockerfile, re.M)
     assert copies
     assert not [c for c in copies if "dev/" in c or c.startswith((". ", "./ "))]
+
+
+def test_google_client_can_be_configured():
+    # The Supervisor writes these to options.json, where server.py reads them. "password" hides
+    # the secret on the configuration page.
+    assert re.search(r'^  google_client_id: "str\?"$', manifest(), re.M)
+    assert re.search(r'^  google_client_secret: "password\?"$', manifest(), re.M)

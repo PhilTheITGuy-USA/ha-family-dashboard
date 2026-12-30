@@ -1,3 +1,4 @@
+import { GooglePanel } from "./GooglePanel";
 import { useWhoami, type Whoami } from "./useWhoami";
 
 /** The proof-of-concept page: who is signed in, and whether the connection holds. */
@@ -24,6 +25,7 @@ export function App() {
             Last return: reconnected in {whoami.lastGapSeconds} s
           </p>
         )}
+        {whoami.user && <GooglePanel />}
         {whoami.version && <p className="mt-4 text-xs text-muted">Version {whoami.version}</p>}
       </section>
     </main>

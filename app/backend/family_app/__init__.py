@@ -1,3 +1,3 @@
 """Backend of the Family add-on."""
 
-__version__ = "0.0.1"
+__version__ = "0.0.2"

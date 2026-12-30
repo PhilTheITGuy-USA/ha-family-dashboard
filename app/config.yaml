@@ -1,5 +1,5 @@
 name: Family
-version: "0.0.1" # keep equal to family_app/__init__.py
+version: "0.0.2" # keep equal to family_app/__init__.py
 slug: family
 description: Family calendar, lists and chores (proof of concept)
 arch:
@@ -10,3 +10,9 @@ ingress_port: 8099
 panel_title: Family
 panel_icon: mdi:account-group
 panel_admin: false # the kiosk and the children are not administrators
+options:
+  google_client_id: ""
+  google_client_secret: ""
+schema:
+  google_client_id: "str?"
+  google_client_secret: "password?"
