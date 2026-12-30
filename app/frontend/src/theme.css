@@ -1,0 +1,9 @@
+@import "tailwindcss";
+
+/* Colors from the approved mockup. */
+@theme {
+  --color-background: #dde4ee;
+  --color-foreground: #1a2235;
+  --color-primary: #4a90d9;
+  --color-muted: #6b7a99;
+}
