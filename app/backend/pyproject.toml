@@ -1,0 +1,23 @@
+[project]
+name = "family-app"
+version = "0.0.1"
+description = "Family add-on backend"
+requires-python = ">=3.14"
+dependencies = ["fastapi", "httpx2", "uvicorn"]
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+# The code is copied into the image and run from there, so it is not built as a package.
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]

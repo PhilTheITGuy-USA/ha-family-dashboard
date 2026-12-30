@@ -12,7 +12,9 @@ install was dropped (not planned).
 Layout:
 
 - `custom_components/family_dashboard/` — the integration (the only thing HACS ships).
-- `tests/`, `pytest.ini`, `requirements_test.txt` — the pytest suite.
+- `tests/`, `pytest.ini`, `requirements_test.txt` — the integration's pytest suite.
+- `app/` — the add-on that will replace the integration (see "Successor app"). It has its own
+  tests and tooling and shares no code with the integration.
 - `README.md` (HACS-rendered), `SETUP.md` (end-user setup guide), `hacs.json`.
 - `docs/superpowers/specs/` and `plans/` — tracked design specs and implementation plans for
   the chore scheduling and reminders/missed-list work. When a behavior rule they describe
@@ -24,6 +26,64 @@ Layout:
   living planning docs in `C:\Users\philt\CLAUDE_FOLDER\Family Dashboard Mockups\` — those are
   user-edited, reread them fresh before dashboard/config-flow work).
 
+## Successor app (`app/`, in progress)
+
+The approved design in `docs/superpowers/specs/2026-12-29-family-app-design.md` replaces the
+integration with a standalone Home Assistant add-on (FastAPI + SQLite + React behind Ingress).
+Read it and `docs/superpowers/2026-12-29-family-app-handover.md` before any work on the new app;
+where they conflict with older docs, the design wins. The current milestone is 0, a proof of
+concept: its tasks are in `docs/superpowers/plans/2026-12-29-family-app-milestone-0.md`, and live
+proofs are recorded in `docs/superpowers/2026-12-29-milestone-0-results.md` (a blank result means
+not proven yet). There is no database yet. Constraints that affect any session here:
+
+- `custom_components/` stays unchanged until cutover.
+- Work goes one milestone at a time. Each milestone's plan needs Phillip's approval before any
+  code is written, and is written only after the previous milestone is accepted.
+- The Docker test bench runs HA Container, which cannot run add-ons. Ingress needs the live HA server (HA OS in a Proxmox VM),
+  which runs the live home: ask before installing or restarting anything there, and take an HA
+  backup first.
+- The `Code Mockup` visual reference contains real names, appointments and an address. Use
+  fictional data only; this repo is pushed to GitHub.
+- Nothing in the new app (code, UI, file names, slug) may be named "Family Hub" or "Skylight".
+
+### App commands
+
+Unlike the integration, the app runs natively on Windows (uv and Node). From the repo root:
+
+```bash
+uv run --directory app/backend pytest -q                         # one file: add tests/test_identity.py
+uv run --directory app/backend ruff check . ../dev
+uv run --directory app/backend ruff format --check . ../dev
+npm --prefix app/frontend ci                                     # first time only
+npm --prefix app/frontend test -- --run                          # one test: add -t "part of its name"
+npm --prefix app/frontend run build                              # type-check + build to dist/
+uv run --directory app/backend python ../dev/ingress_stub.py --user Ada
+```
+
+The last one runs the real app behind a fake Ingress at
+http://127.0.0.1:8100/api/hassio_ingress/stub/, serving the built `dist/` (so build first; there
+is no hot reload). `http://127.0.0.1:8100/stub/expire?seconds=30` imitates an expired session.
+Packaging changes also need the image check in Task 3, Step 3 of the milestone 0 plan.
+
+### App architecture
+
+- **Identity comes only from Ingress.** The Supervisor names the HA user in `X-Remote-User-*`
+  headers, which are trustworthy only because `GatewayOnly` (`identity.py`) refuses every peer
+  except `172.30.32.2`. Keep it the outermost middleware (added last in `create_app`), and keep
+  uvicorn's `proxy_headers=False`, or a caller could forge the peer address.
+- **No switch may loosen that.** `create_app(allowed_ip=...)` exists for tests and the stub only;
+  `main.py` must not expose it, a test forbids reading environment variables in the package, and
+  `dev/` must never be copied into the image.
+- **The user can be missing**: the headers aren't guaranteed, so handle `user: null`.
+- **All frontend URLs are relative** (`fetch("api/...")`, Vite `base: "./"`), because the app
+  isn't served from `/` under Ingress.
+- **Any failed request means "reconnecting"**, including a 401, a hang or HTML with status 200:
+  keep the last screen and retry, never show a sign-in form. `useWhoami.ts` is the pattern.
+- **The version lives in two files**, `app/config.yaml` and `family_app/__init__.py` (a test
+  compares them). HA offers an update only when it changes.
+- **The HTTP client is `httpx2`**, the successor to `httpx`. Where the milestone 0 plan says
+  `httpx`, use `httpx2`.
+
 ## Test bench (live HA in Docker)
 
 You have a real Home Assistant instance to test against: container `ha-test-bench`
@@ -31,20 +91,28 @@ You have a real Home Assistant instance to test against: container `ha-test-benc
 `/config`), http://localhost:8123, timezone `America/New_York`. Use it; don't
 stop at green pytest.
 
+**On this machine the bench's state lives in a second clone, `C:\ha-family-dashboard\testbench\`.**
+This checkout's `testbench/` has only the compose file. Don't run `docker compose up` or `down`
+from here: both clones use the same project and container name, so `up` would recreate the bench
+on an empty config. Use the commands below, and read every `testbench/` state path in this file
+(`config/`, `dev.env`, snapshots, `screenshots/`) as that folder.
+
 ```bash
-docker compose -f testbench/docker-compose.yml up -d
-docker compose -f testbench/docker-compose.yml restart   # pick up custom_components changes
-docker compose -f testbench/docker-compose.yml logs -f
-source testbench/dev.env                                  # $HA_URL, $HA_TOKEN for REST/WS calls
+BENCH=/c/ha-family-dashboard/testbench
+docker compose -f $BENCH/docker-compose.yml up -d
+docker compose -f $BENCH/docker-compose.yml restart   # pick up custom_components changes
+docker compose -f $BENCH/docker-compose.yml logs -f
+source $BENCH/dev.env                                  # $HA_URL, $HA_TOKEN for REST/WS calls
 ```
 
-The base state is roster Phil/Lhen/Tristan/Harlee; HA users dunsel (owner), Marcus, and
-Kiosk (password `kiosk`); `calendar.family`/`calendar.ava` fixtures; US/Philippines Holiday
+The base state (names here are fictional stand-ins; read the real ones from the live instance)
+is roster Ada/Ben/Cleo/Dev; HA users Owner, Ben, and
+Kiosk (password `kiosk`); `calendar.family`/`calendar.ada` fixtures; US/Philippines Holiday
 entries; family_dashboard installed and configured; HACS installed (GitHub-authorized) with the
 five Lovelace cards at SETUP.md's tested versions, served from `/hacsfiles/` like a real
-install. Dunsel is linked to Phil and Marcus to Lhen, so their Settings tabs are personal
-buckets (dunsel's also shows Features & Mapping, being an admin). The dev.env token is
-dunsel's: for a browser session as dunsel, put it in `localStorage.hassTokens` via a
+install. Owner is linked to Ada and user Ben to member Ben, so their Settings tabs are personal
+buckets (Owner's also shows Features & Mapping, being an admin). The dev.env token is
+Owner's: for a browser session as Owner, put it in `localStorage.hassTokens` via a
 Playwright init script. To restore it: `down`, rename
 `testbench/config/`, `tar -xzf config.base-snapshot.tar.gz` inside `testbench/`, `up -d`.
 To make the current state the new base, `stop` the container first (the SQLite recorder and
@@ -57,7 +125,7 @@ A predecessor project shipped 13/13 passing tests and still failed its first rea
 After tests pass:
 
 1. Copy the integration onto the bench and restart:
-   `rm -rf testbench/config/custom_components/family_dashboard && cp -r custom_components/family_dashboard testbench/config/custom_components/`
+   `rm -rf $BENCH/config/custom_components/family_dashboard && cp -r custom_components/family_dashboard $BENCH/config/custom_components/`
    (replace rather than overlay, so deleted files don't linger), then `restart`.
 2. Check the container logs for errors. Pytest doesn't catch blocking I/O in entity properties
    or listeners missing `@callback`, but live HA logs do.
@@ -79,7 +147,7 @@ judging from one fixed-wait screenshot. Screenshots have produced false positive
 so corroborate against backend state before reporting a live bug. Put screenshots under
 `testbench/screenshots/`.
 
-## Running the test suite
+## Running the integration's test suite
 
 `pytest-homeassistant-custom-component` can't run on native Windows (a hardcoded
 `pytest_socket.disable_socket` breaks the Proactor loop's self-pipe, and `homeassistant/runner.py`
@@ -104,7 +172,7 @@ Bump `version` in `custom_components/family_dashboard/manifest.json`, keep READM
 version banner in sync, then tag `vX.Y.Z` and publish a GitHub Release (not pre-release). `hacs.json` sets the minimum HA version
 (2024.6.0).
 
-## Architecture
+## Integration architecture
 
 - **Roster members** are the unit almost everything hangs off. Each has a stable `member_id`
   (generated once and never re-derived from name edits; see `util.slugify_unique`), plus
